@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html>
+  <nav>
+  <a href="index.html"></a>
+  <a href="customerpage.html"></a>
+  <a href="admin.html"></a>
+  <a href="manager.html"></a>
+</nav>
+<head>
+  <title>Barenia</title>
+  <meta charset="UTF-8" />
+  <style>
+    body { font-family: Arial, sans-serif; background: linear-gradient(135deg, #ffe4ec 0%, #ffd6e0 100%); min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+    .main-box { background: #fff0f6; padding: 48px 32px; border-radius: 24px; box-shadow: 0 2px 16px #f8bbd0; text-align: center; }
+    h1 { color: #d81b60; margin-bottom: 32px; }
+    .main-btn { background: #ffb6c1; color: #fff; border: none; padding: 18px 50px; border-radius: 12px; font-size: 22px; cursor: pointer; margin: 16px 0; transition: background 0.2s; }
+    .main-btn:hover { background: #d81b60; }
+    .modal {
+      display: block; /* سيتم التحكم بالعرض عبر JS */
+      position: fixed;
+      z-index: 1000;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      overflow: auto;
+      background-color: rgba(0,0,0,0.4);
+    }
+    .modal-content {
+      background-color: #fff;
+      margin: 10% auto;
+      padding: 20px;
+      border: 1px solid #888;
+      width: 90%;
+      max-width: 400px;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px #e75480;
+      position: relative;
+    }
+    .close {
+      color: #e75480;
+      position: absolute;
+      top: 10px;
+      right: 20px;
+      font-size: 28px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="main-box">
+  <h1>Barenia</h1>
+  <button class="main-btn" onclick="location.href='admin.html'">دخول كصاحب العمل</button>
+  <br>
+  <button class="main-btn" onclick="location.href='customerPage.html'">دخول كزبون</button>
+</div>
+  <div id="customerPage" style="display:none;">
+    <h1 style="color:#d81b60;margin-bottom:32px;">Barenia</h1>
+    <button onclick="backToHomeFromCustomer()" style="margin-bottom:20px;background:#fff0f6;color:#d81b60;border:1px solid #e75480;border-radius:8px;padding:8px 20px;">رجوع للرئيسية</button>
+    <div class="container" style="max-width:1200px;margin:40px auto;background:#fff0f6;border-radius:16px;box-shadow:0 2px 16px #f8bbd0;padding:32px;">
+      <div id="grid" class="grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:24px;margin-bottom:40px;"</div>
+
+  <!-- نافذة تفاصيل المنتج -->
+  <div id="productDescModal" class="modal" style="display:none;">
+    <div class="modal-content">
+      <span class="close" onclick="closeProductDesc()">&times;</span>
+      <div id="productDescContent"></div>
+      <button id="orderBtn" onclick="openOrderModal()" style="background:#e75480;color:#fff;margin-top:10px">طلب المنتج</button>
+      <button onclick="backToHomeFromModal()" style="margin-top:10px;background:#fff0f6;color:#d81b60;border:1px solid #e75480;border-radius:8px;padding:8px 20px;">رجوع للرئيسية</button>
+    </div>
+  </div>
+  <!-- نافذة طلب المنتج -->
+  <div id="orderModal" class="modal" style="display:none;">
+    <div class="modal-content">
+      <span class="close" onclick="closeOrderModal()">&times;</span>
+      <h3 style="color:#e75480">طلب المنتج</h3>
+      <form id="orderForm" onsubmit="submitOrder(event)">
+        <input type="text" id="customerName" placeholder="الاسم" required><br>
+        <input type="text" id="customerPhone" placeholder="رقم الهاتف" required><br>
+        <input type="text" id="customerAddress" placeholder="العنوان" required><br>
+        <button type="submit" style="background:#e75480;color:#fff;margin-top:10px">إرسال الطلب</button>
+      </form>
+      <div id="orderSuccess" style="color:green;display:none;margin-top:10px">تم إرسال الطلب بنجاح!</div>
+      <button onclick="backToHomeFromModal()" style="margin-top:10px;background:#fff0f6;color:#d81b60;border:1px solid #e75480;border-radius:8px;padding:8px 20px;">رجوع للرئيسية</button>
+    </div>
+  </div>
+  <script>
+    function backToHomeFromCustomer() {
+      document.getElementById('customerPage').style.display = 'none';
+      document.querySelector('.main-box').style.display = 'block';
+    }
+    function backToHomeFromModal() {
+      document.getElementById('productDescModal').style.display = 'none';
+      document.getElementById('orderModal').style.display = 'none';
+      document.getElementById('customerPage').style.display = 'none';
+      document.querySelector('.main-box').style.display = 'block';
+    }
+    // دالة لتحويل النص إلى نص آمن (منع ظهور HTML tags)
+    function escapeHTML(text) {
+      if (!text) return '';
+      return text.replace(/&/g, "&amp;")
+                 .replace(/</g, "&lt;")
+                 .replace(/>/g, "&gt;")
+                 .replace(/"/g, "&quot;")
+                 .replace(/'/g, "&#039;");
+    }
+    function showCustomerPage() {
+      document.querySelector('.main-box').style.display = 'none';
+      document.getElementById('customerPage').style.display = 'block';
+      loadProducts();
+    }
+    // كود عرض المنتجات من IndexedDB
+    let db;
+    let products = [];
+    const dbName = 'productsDB';
+    const storeName = 'productsStore';
+    const grid = document.getElementById('grid');
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open(dbName, 1);
+        request.onupgradeneeded = function(e) {
+          db = e.target.result;
+          if (!db.objectStoreNames.contains(storeName)) {
+            db.createObjectStore(storeName, { keyPath: 'id', autoIncrement: true });
+          }
+        };
+        request.onsuccess = function(e) {
+          db = e.target.result;
+          resolve();
+        };
+        request.onerror = function(e) {
+          reject(e);
+        };
+      });
+    }
+    function getAllProducts() {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const store = tx.objectStore(storeName);
+        const request = store.getAll();
+        request.onsuccess = function(e) {
+          products = e.target.result;
+          resolve(products);
+        };
+        request.onerror = function(e) {
+          reject(e);
+        };
+      });
+    }
+    function renderProducts() {
+      grid.innerHTML = '';
+      products.forEach((product) => {
+        const div = document.createElement('div');
+        div.className = 'product';
+        if(product.type === 'image') {
+          div.innerHTML = `<img src="${product.src}" class="product-media" style="width:100%;height:180px;object-fit:cover;border-radius:8px;margin-bottom:12px;" />`;
+        } else if(product.type === 'video') {
+          div.innerHTML = `<video src="${product.src}" class="product-media" controls style="width:100%;height:180px;object-fit:cover;border-radius:8px;margin-bottom:12px;"></video>`;
+        }
+        div.innerHTML += `<div class="name" style="font-size:20px;color:#d81b60;font-weight:bold;margin-bottom:8px;">${escapeHTML(product.name)}</div><div class="desc" style="font-size:15px;color:#ad1457;margin-bottom:8px;">${escapeHTML(product.desc || '')}</div><div class="price" style="font-size:18px;color:#c2185b;margin-bottom:8px;">${escapeHTML(product.price)} د.ع</div>`;
+        div.style.cursor = 'pointer';
+        div.onclick = () => openProductDesc(product);
+        grid.appendChild(div);
+      });
+    }
+
+    // نافذة تفاصيل المنتج
+    let selectedProduct = null;
+    function openProductDesc(product) {
+      selectedProduct = product;
+      const modal = document.getElementById('productDescModal');
+      const content = document.getElementById('productDescContent');
+  content.innerHTML =content.innerHTML = `
+  <div style="width:100%;text-align:center;margin-bottom:16px;">
+    ${product.type === 'image' 
+      ? `<img src="${product.src}" style="max-width:350px;max-height:350px;width:100%;height:auto;object-fit:contain;border-radius:12px;box-shadow:0 2px 8px #e75480;">` 
+      : `<video src="${product.src}" controls style="max-width:350px;max-height:350px;width:100%;height:auto;object-fit:contain;border-radius:12px;box-shadow:0 2px 8px #e75480;"></video>`}
+  </div>
+  <h3 style="color:#e75480">${escapeHTML(product.name)}</h3>
+  <p>السعر: <span style="color:#e75480">${escapeHTML(product.price)}</span></p>
+  <p>${escapeHTML(product.desc || '')}</p>
+`;
+      document.getElementById('orderBtn').style.display = 'block';
+      modal.style.display = 'block';
+    }
+    function closeProductDesc() {
+      document.getElementById('productDescModal').style.display = 'none';
+    }
+
+    // نافذة طلب المنتج
+    function openOrderModal() {
+      document.getElementById('orderModal').style.display = 'block';
+      document.getElementById('orderSuccess').style.display = 'none';
+      document.getElementById('orderForm').reset();
+    }
+    function closeOrderModal() {
+      document.getElementById('orderModal').style.display = 'none';
+    }
+    function submitOrder(e) {
+      e.preventDefault();
+      // هنا يمكن حفظ الطلب في قاعدة بيانات أو إرساله عبر البريد
+      document.getElementById('orderSuccess').style.display = 'block';
+      setTimeout(() => {
+        closeOrderModal();
+        closeProductDesc();
+      }, 1500);
+    }
+    function loadProducts() {
+      openDB().then(() => {
+        getAllProducts().then(() => {
+          renderProducts();
+        });
+      });
+    }
+   function addProduct() {
+  const name = document.getElementById('productName').value;
+  const price = document.getElementById('productPrice').value;
+  const desc = document.getElementById('productDesc').value;
+  const storeName = document.getElementById('storeName').value; // New line for the store name
+  const fileInput = document.getElementById('productMedia');
+  const file = fileInput.files[0];
+
+  if (!name || !price || !file || !storeName) { // The 'storeName' variable is added to the condition
+    alert('يرجى ملء جميع الحقول واختيار ملف.');
+    return;
+  }
+}
+  </script>
+</body>
+</html>

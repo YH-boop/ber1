@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8" />
+    <title>Barenia - الزبون</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: linear-gradient(135deg, #ffe4ec 0%, #ffd6e0 100%); margin: 0; padding: 0; }
+        .container { max-width: 1200px; margin: 40px auto; background: #fff0f6; border-radius: 16px; box-shadow: 0 2px 16px #f8bbd0; padding: 32px; }
+        h1 { color: #d81b60; text-align: center; margin-top: 40px; }
+        .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; margin-top: 40px; }
+        .product { cursor: pointer; }
+        .product-media { width: 100%; height: 180px; object-fit: cover; border-radius: 8px; margin-bottom: 12px; }
+        .name { font-size: 20px; color: #d81b60; font-weight: bold; margin-bottom: 8px; }
+        .desc { font-size: 15px; color: #ad1457; margin-bottom: 8px; }
+        .price { font-size: 18px; color: #c2185b; margin-bottom: 8px; }
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.4); }
+        .modal-content {
+            background-color: #fff;
+            margin: 10% auto;
+            padding: 20px;
+            border: 1px solid #888;
+            width: 90%;
+            max-width: 400px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px #e75480;
+            position: relative;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .close { color: #e75480; position: absolute; top: 10px; right: 20px; font-size: 28px; font-weight: bold; cursor: pointer; }
+        button { background: #e75480; color: #fff; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; margin-top: 10px; }
+        input[type="text"] { width: 90%; padding: 10px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 4px; }
+    </style>
+</head>
+<body>
+    <button class="back-btn" onclick="location.href='customerPage.html'" style="position:fixed; top:20px; left:20px; background:#fff0f6; color:#d81b60; border:1px solid #e75480; border-radius:8px; padding:8px 20px; cursor:pointer;">رجوع للمتاجر</button>
+    <h1>كاندي كير</h1>
+    <div class="container">
+        <div id="grid" class="grid"></div>
+    </div>
+    <div id="productDescModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeProductDesc()">&times;</span>
+            <div id="productDescContent"></div>
+            <button onclick="openOrderModal()">طلب المنتج</button>
+        </div>
+    </div>
+    <div id="orderModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeOrderModal()">&times;</span>
+            <h3 style="color:#e75480">طلب المنتج</h3>
+            <form id="orderForm" onsubmit="submitOrder(event)">
+                <input type="text" id="customerName" placeholder="الاسم" required><br>
+                <input type="text" id="customerPhone" placeholder="رقم الهاتف" required><br>
+                <input type="text" id="customerAddress" placeholder="العنوان" required><br>
+                <button type="submit">إرسال الطلب</button>
+            </form>
+            <div id="orderSuccess" style="color:green;display:none;margin-top:10px">تم إرسال الطلب بنجاح!</div>
+        </div>
+    </div>
+    <script>
+        let db;
+        let products = [];
+        const dbName = 'productsDB';
+        const storeName = 'productsStore';
+        const grid = document.getElementById('grid');
+        let selectedProduct = null;
+        let dbReady = false;
+        
+        // **هنا يتم تحديد اسم المتجر**
+        const currentStoreName = 'store5';
+
+        function escapeHTML(text) {
+            if (!text) return '';
+            return text.replace(/&/g, "&amp;")
+                       .replace(/</g, "&lt;")
+                       .replace(/>/g, "&gt;")
+                       .replace(/"/g, "&quot;")
+                       .replace(/'/g, "&#039;");
+        }
+
+        function openDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(dbName, 8);
+                request.onupgradeneeded = function(e) {
+                    db = e.target.result;
+                    if (!db.objectStoreNames.contains(storeName)) {
+                        db.createObjectStore(storeName, { keyPath: 'id', autoIncrement: true });
+                    }
+                };
+                request.onsuccess = function(e) {
+                    db = e.target.result;
+                    dbReady = true;
+                    resolve();
+                };
+                request.onerror = function(e) {
+                    reject(e);
+                };
+            });
+        }
+
+        function getAllProducts() {
+            return new Promise((resolve, reject) => {
+                if (!dbReady) {
+                    reject('Database is not ready.');
+                    return;
+                }
+                const tx = db.transaction(storeName, 'readonly');
+                const store = tx.objectStore(storeName);
+                const request = store.getAll();
+                request.onsuccess = function(e) {
+                    const allProducts = e.target.result;
+                    // تصفية المنتجات حسب اسم المتجر الحالي
+                    products = allProducts.filter(p => p.storeName === currentStoreName);
+                    resolve(products);
+                };
+                request.onerror = function(e) {
+                    reject(e);
+                };
+            });
+        }
+
+        function renderProducts() {
+            grid.innerHTML = '';
+            products.forEach((product) => {
+                const div = document.createElement('div');
+                div.className = 'product';
+                let mediaHTML = product.type === 'image' 
+                    ? `<img src="${product.src}" class="product-media" />` 
+                    : `<video src="${product.src}" class="product-media" controls></video>`;
+                
+                div.innerHTML = `
+                    ${mediaHTML}
+                    <div class="name">${escapeHTML(product.name)}</div>
+                    <div class="desc">${escapeHTML(product.desc || '')}</div>
+                    <div class="price">${escapeHTML(product.price)} د.ع</div>
+                `;
+                div.onclick = () => openProductDesc(product);
+                grid.appendChild(div);
+            });
+        }
+
+        function openProductDesc(product) {
+            selectedProduct = product;
+            const modal = document.getElementById('productDescModal');
+            const content = document.getElementById('productDescContent');
+            let mediaHTML = product.type === 'image' 
+                ? `<img src="${product.src}" style="max-width:350px;border-radius:12px;">` 
+                : `<video src="${product.src}" controls style="max-width:350px;border-radius:12px;"></video>`;
+
+            content.innerHTML = `
+                <div style="text-align:center;margin-bottom:16px;">
+                    ${mediaHTML}
+                </div>
+                <h3>${escapeHTML(product.name)}</h3>
+                <p>المتجر: ${escapeHTML(product.storeName || 'غير محدد')}</p>
+                <p>السعر: ${escapeHTML(product.price)} د.ع</p>
+                <p>${escapeHTML(product.desc || '')}</p>
+            `;
+            modal.style.display = 'block';
+        }
+
+        function closeProductDesc() {
+            document.getElementById('productDescModal').style.display = 'none';
+        }
+
+        function openOrderModal() {
+            document.getElementById('orderModal').style.display = 'block';
+            document.getElementById('orderSuccess').style.display = 'none';
+            document.getElementById('orderForm').reset();
+        }
+
+        function closeOrderModal() {
+            document.getElementById('orderModal').style.display = 'none';
+        }
+
+        async function loadProducts() {
+            try {
+                await openDB();
+                await getAllProducts();
+                renderProducts();
+            } catch (error) {
+                console.error('Failed to load products:', error);
+            }
+        }
+
+        async function submitOrder(e) {
+            e.preventDefault();
+            const order = {
+                name: document.getElementById('customerName').value,
+                phone: document.getElementById('customerPhone').value,
+                address: document.getElementById('customerAddress').value,
+                product: selectedProduct.name,
+                price: selectedProduct.price,
+                store: selectedProduct.storeName || 'غير محدد'
+            };
+
+            const message = `
+🛒 طلب جديد:
+👤 الاسم: ${order.name}
+📞 الهاتف: ${order.phone}
+📍 العنوان: ${order.address}
+📦 المنتج: ${order.product}
+🏬 المتجر: ${order.store}
+💰 السعر: ${order.price}
+🕒 التاريخ: ${new Date().toLocaleString()}
+            `;
+
+            const telegramToken = '8427197988:AAEbMcciYnVHS_brVpJNv8BsFAZymRRHxIU';
+            const chatId = '-1002967863220';
+
+            try {
+                const response = await fetch(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        chat_id: chatId,
+                        text: message
+                    })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(`HTTP error! status: ${response.status}, description: ${errorData.description}`);
+                }
+                const data = await response.json();
+                
+                console.log('تم إرسال الطلب بنجاح إلى تليجرام!', data);
+                document.getElementById('orderSuccess').style.display = 'block';
+                setTimeout(() => {
+                    closeOrderModal();
+                    closeProductDesc();
+                }, 1500);
+
+            } catch (error) {
+                console.error('فشل إرسال الطلب:', error);
+                alert('فشل إرسال الطلب. يرجى التأكد من التوكن أو الاتصال بالبائع.');
+            }
+        }
+
+        window.onload = loadProducts;
+    </script>
+</body>
+</html>

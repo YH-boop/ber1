@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8" />
+    <title>Barenia - إدارة المتجر</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #ffe4ec 0%, #ffd6e0 100%);
+            padding: 40px;
+        }
+        .login-box, .dashboard {
+            max-width: 500px;
+            margin: auto;
+            background: #fff0f6;
+            padding: 32px;
+            border-radius: 24px;
+            box-shadow: 0 2px 16px #f8bbd0;
+            text-align: center;
+        }
+        h2 {
+            color: #d81b60;
+            margin-bottom: 24px;
+        }
+        input, textarea, select {
+            width: 80%;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 8px;
+            border: 1px solid #e75480;
+        }
+        button {
+            background: #ffb6c1;
+            color: #fff;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 12px;
+            font-size: 18px;
+            cursor: pointer;
+            margin-top: 16px;
+        }
+        button:hover {
+            background: #d81b60;
+        }
+        .product {
+            background: #fff;
+            padding: 16px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px #f8bbd0;
+            margin-bottom: 16px;
+            text-align: right;
+            position: relative;
+        }
+        .product .delete-btn {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: #e75480;
+            color: #fff;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .product img, .product video {
+            width: 100%;
+            max-height: 100px;
+            margin-top: 10px;
+            border-radius: 8px;
+            object-fit: cover;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="login-box" id="loginBox">
+        <h2>تسجيل دخول صاحب المتجر</h2>
+        <input type="text" id="username" placeholder="اسم المستخدم" required><br>
+        <input type="password" id="password" placeholder="كلمة المرور" required><br>
+        <button onclick="login()">تسجيل الدخول</button>
+        <div id="loginError" style="color:red;display:none;margin-top:10px;">بيانات الدخول غير صحيحة</div>
+    </div>
+
+    <div class="dashboard" id="dashboard" style="display:none;">
+        <h2>مرحبا بك في لوحة التحكم</h2>
+        <div id="productList"></div>
+        <hr>
+        <h3 style="color:#d81b60;">إضافة منتج جديد</h3>
+        <input type="text" id="productName" placeholder="اسم المنتج"><br>
+        <input type="text" id="productPrice" placeholder="السعر"><br>
+        <textarea id="productDesc" placeholder="وصف المنتج" rows="3"></textarea><br>
+        <input type="text" id="storeName" placeholder="اسم المتجر" required> <br>
+        <select id="productType">
+            <option value="image">صورة</option>
+            <option value="video">فيديو</option>
+        </select><br>
+        <input type="file" id="productFile" accept="image/*,video/*"><br>
+        <button onclick="addProduct()">إضافة المنتج</button>
+        <div id="addSuccess" style="color:green;display:none;margin-top:10px;">تمت إضافة المنتج بنجاح</div>
+    </div>
+
+    <script>
+        const users = {
+            store1: "1111",
+            store2: "2222",
+            store3: "3333",
+            store4: "4444",
+            store5: "5555",
+            store6: "6666",
+            store7: "7777",
+            store8: "8888",
+            الشفق: "9999"
+        };
+
+        let currentStoreId = null;
+        let db;
+        const dbName = 'productsDB';
+        const objectStoreName = 'productsStore';
+
+        function login() {
+            const user = document.getElementById('username').value.trim();
+            const pass = document.getElementById('password').value.trim();
+            if (users[user] && users[user] === pass) {
+                currentStoreId = user;
+                document.getElementById('loginBox').style.display = 'none';
+                document.getElementById('dashboard').style.display = 'block';
+                openDB().then(loadProducts);
+            } else {
+                document.getElementById('loginError').style.display = 'block';
+            }
+        }
+
+        function openDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(dbName, 8); // تم تحديث الإصدار إلى 8
+                request.onupgradeneeded = function(e) {
+                    db = e.target.result;
+                    if (!db.objectStoreNames.contains(objectStoreName)) {
+                        db.createObjectStore(objectStoreName, { keyPath: 'id', autoIncrement: true });
+                    }
+                };
+                request.onsuccess = function(e) {
+                    db = e.target.result;
+                    resolve();
+                };
+                request.onerror = function(e) {
+                    reject(e);
+                };
+            });
+        }
+
+        function loadProducts() {
+            if (!db) {
+                console.error("Database is not open.");
+                return;
+            }
+            const tx = db.transaction(objectStoreName, 'readonly');
+            const store = tx.objectStore(objectStoreName);
+            const request = store.getAll();
+            request.onsuccess = function(e) {
+                const allProducts = e.target.result || [];
+                const products = allProducts.filter(p => p.storeId === currentStoreId);
+                renderProducts(products);
+            };
+            request.onerror = function(e) {
+                console.error("Failed to load products:", e.target.error);
+            };
+        }
+
+        function renderProducts(products) {
+            const container = document.getElementById('productList');
+            container.innerHTML = '';
+            products.forEach(product => {
+                const div = document.createElement('div');
+                div.className = 'product';
+                div.innerHTML = `
+                    <button class="delete-btn" onclick="deleteProduct(${product.id})">حذف</button>
+                    <strong style="color:#d81b60;">${product.name}</strong><br>
+                    <span style="color:#c2185b;">${product.price} د.ع</span><br>
+                    <small style="color:#ad1457;">${product.desc}</small><br>
+                    ${product.type === 'image' ? `<img src="${product.src}" alt="${product.name}" />` : `<video src="${product.src}" controls></video>`}
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function addProduct() {
+            const name = document.getElementById('productName').value.trim();
+            const price = document.getElementById('productPrice').value.trim();
+            const desc = document.getElementById('productDesc').value.trim();
+            const type = document.getElementById('productType').value;
+            const storeName = document.getElementById('storeName').value.trim();
+            if (!currentStoreId) {
+                alert("يرجى تسجيل الدخول أولاً.");
+                return;
+            }
+            const fileInput = document.getElementById('productFile');
+            const file = fileInput.files[0];
+
+            if (!name || !price || !file) {
+                alert("يرجى إدخال اسم المنتج والسعر وتحميل ملف");
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const src = e.target.result;
+                const tx = db.transaction(objectStoreName, 'readwrite');
+                const store = tx.objectStore(objectStoreName);
+                const product = {
+                    name,
+                    price,
+                    desc,
+                    storeName,
+                    type,
+                    src,
+                    storeId: currentStoreId
+                };
+                const request = store.add(product);
+                
+                request.onsuccess = () => {
+                    document.getElementById('addSuccess').style.display = 'block';
+                    setTimeout(() => {
+                        document.getElementById('addSuccess').style.display = 'none';
+                        document.getElementById('productName').value = '';
+                        document.getElementById('productPrice').value = '';
+                        document.getElementById('productDesc').value = '';
+                        fileInput.value = '';
+                        loadProducts();
+                    }, 1500);
+                };
+
+                request.onerror = (e) => {
+                    console.error("Failed to add product:", e.target.error);
+                    alert("فشل إضافة المنتج.");
+                };
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function deleteProduct(id) {
+            const tx = db.transaction(objectStoreName, 'readwrite');
+            const store = tx.objectStore(objectStoreName);
+            const request = store.delete(id);
+
+            request.onsuccess = () => {
+                loadProducts();
+            };
+
+            request.onerror = (e) => {
+                console.error("Failed to delete product:", e.target.error);
+                alert("فشل حذف المنتج.");
+            };
+        }
+    </script>
+</body>
+</html>

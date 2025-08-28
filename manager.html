@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8" />
+    <title>إدارة المنتجات - Barenia</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #fff8f9;
+            padding: 20px;
+            direction: rtl; /* لضمان عرض المحتوى بشكل صحيح من اليمين إلى اليسار */
+            text-align: right;
+        }
+        .container {
+            max-width: 1200px;
+            margin: auto;
+            padding: 20px;
+            background: #ffe4ec;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        h1, h2 {
+            color: #d81b60;
+            text-align: center;
+            margin-bottom: 24px;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #ad1457;
+        }
+        .form-group input, .form-group textarea, .form-group select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ffb6c1;
+            border-radius: 6px;
+        }
+        .form-actions {
+            text-align: center;
+        }
+        .btn {
+            background: #ffb6c1;
+            color: #fff;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 5px;
+            transition: background-color 0.3s;
+        }
+        .btn:hover {
+            background: #d81b60;
+        }
+        .btn-delete {
+            background: #d32f2f;
+        }
+        .btn-edit {
+            background: #4caf50;
+        }
+        .product-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 24px;
+            margin-top: 30px;
+        }
+        .product-card {
+            background: #fff;
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px #f8bbd0;
+            text-align: right;
+            position: relative;
+        }
+        .product-card img, .product-card video {
+            width: 100%;
+            height: 180px;
+            object-fit: cover;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>لوحة تحكم المدير</h1>
+
+        <div id="product-form-container">
+            <h2>إضافة / تعديل منتج</h2>
+            <form id="productForm">
+                <input type="hidden" id="productId">
+                <div class="form-group">
+                    <label for="productName">اسم المنتج:</label>
+                    <input type="text" id="productName" required>
+                </div>
+                <div class="form-group">
+                    <label for="productPrice">السعر (د.ع):</label>
+                    <input type="text" id="productPrice" required>
+                </div>
+                <div class="form-group">
+                    <label for="productDesc">الوصف:</label>
+                    <textarea id="productDesc" rows="3"></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="productCategory">الرقم التصنيفي:</label>
+                    <input type="text" id="productCategory">
+                </div>
+                <div class="form-group">
+                    <label for="productType">نوع الملف:</label>
+                    <select id="productType">
+                        <option value="image">صورة</option>
+                        <option value="video">فيديو</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="productFile">صورة / فيديو:</label>
+                    <input type="file" id="productFile">
+                    <span id="currentFileStatus"></span>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn">حفظ المنتج</button>
+                    <button type="button" class="btn" onclick="clearForm()">إلغاء</button>
+                </div>
+            </form>
+        </div>
+        
+        <hr style="border: 1px solid #ffb6c1; margin: 40px 0;">
+
+        <h2>قائمة المنتجات</h2>
+        <div class="product-list" id="productList"></div>
+        
+        <div style="text-align: center; margin-top: 30px;">
+            <button class="btn" onclick="window.location.href='products_display.html'">
+                عرض المنتجات وحذفها
+            </button>
+        </div>
+    </div>
+
+    <script>
+        let db;
+        const dbName = 'productsDB';
+        const storeName = 'productsStore';
+
+        function escapeHTML(text) {
+            if (!text) return '';
+            const map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text.replace(/[&<>"']/g, m => map[m]);
+        }
+
+        function openDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(dbName, 8); // تأكد من استخدام نفس إصدار قاعدة البيانات
+                request.onupgradeneeded = function(e) {
+                    db = e.target.result;
+                    if (!db.objectStoreNames.contains(storeName)) {
+                        db.createObjectStore(storeName, { keyPath: 'id', autoIncrement: true });
+                    }
+                };
+                request.onsuccess = function(e) {
+                    db = e.target.result;
+                    resolve();
+                };
+                request.onerror = function(e) {
+                    reject(e);
+                };
+            });
+        }
+
+        function loadProducts() {
+            openDB().then(() => {
+                const tx = db.transaction(storeName, 'readonly');
+                const store = tx.objectStore(storeName);
+                const request = store.getAll();
+
+                request.onsuccess = function(e) {
+                    renderProducts(e.target.result || []);
+                };
+                request.onerror = function(e) {
+                    console.error("فشل تحميل المنتجات:", e.target.error);
+                };
+            });
+        }
+
+        function renderProducts(products) {
+            const container = document.getElementById('productList');
+            container.innerHTML = '';
+            if (products.length === 0) {
+                container.innerHTML = '<p style="text-align:center; color:#666;">لا توجد منتجات لعرضها.</p>';
+                return;
+            }
+            products.forEach(product => {
+                const div = document.createElement('div');
+                div.className = 'product-card';
+                let mediaHTML = product.type === 'image' 
+                                ? `<img src="${product.src}" alt="${escapeHTML(product.name)}">` 
+                                : `<video src="${product.src}" controls></video>`;
+                
+                div.innerHTML = `
+                    ${mediaHTML}
+                    <h3>${escapeHTML(product.name)}</h3>
+                    <p><strong>السعر:</strong> ${escapeHTML(product.price)} د.ع</p>
+                    <p><strong>الوصف:</strong> ${escapeHTML(product.desc || 'لا يوجد')}</p>
+                    <p><strong>التصنيف:</strong> ${escapeHTML(product.category || 'غير محدد')}</p>
+                    <button class="btn btn-edit" onclick="editProduct(${product.id})">تعديل</button>
+                    <button class="btn btn-delete" onclick="deleteProduct(${product.id})">حذف</button>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function addOrUpdateProduct(product) {
+            const tx = db.transaction(storeName, 'readwrite');
+            const store = tx.objectStore(storeName);
+            const request = store.put(product);
+
+            request.onsuccess = function() {
+                alert('تم حفظ المنتج بنجاح!');
+                clearForm();
+                loadProducts();
+            };
+            request.onerror = function(e) {
+                console.error("فشل حفظ المنتج:", e.target.error);
+                alert("فشل في حفظ المنتج.");
+            };
+        }
+
+        document.getElementById('productForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const id = document.getElementById('productId').value;
+            const name = document.getElementById('productName').value;
+            const price = document.getElementById('productPrice').value;
+            const desc = document.getElementById('productDesc').value;
+            const category = document.getElementById('productCategory').value;
+            const type = document.getElementById('productType').value;
+            const file = document.getElementById('productFile').files[0];
+
+            if (id && !file) {
+                // تعديل منتج موجود بدون تغيير الملف
+                const tx = db.transaction(storeName, 'readonly');
+                const store = tx.objectStore(storeName);
+                store.get(parseInt(id)).onsuccess = function(e) {
+                    const existingProduct = e.target.result;
+                    if (existingProduct) {
+                        existingProduct.name = name;
+                        existingProduct.price = price;
+                        existingProduct.desc = desc;
+                        existingProduct.category = category;
+                        existingProduct.type = type;
+                        addOrUpdateProduct(existingProduct);
+                    }
+                };
+            } else if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const productData = {
+                        name,
+                        price,
+                        desc,
+                        category,
+                        type,
+                        src: event.target.result
+                    };
+                    if (id) {
+                        productData.id = parseInt(id);
+                    }
+                    addOrUpdateProduct(productData);
+                };
+                reader.readAsDataURL(file);
+            } else {
+                alert('يرجى إدخال اسم المنتج، السعر، واختيار ملف.');
+            }
+        });
+
+        function editProduct(id) {
+            const tx = db.transaction(storeName, 'readonly');
+            const store = tx.objectStore(storeName);
+            const request = store.get(id);
+            request.onsuccess = function(e) {
+                const product = e.target.result;
+                if (product) {
+                    document.getElementById('productId').value = product.id;
+                    document.getElementById('productName').value = product.name;
+                    document.getElementById('productPrice').value = product.price;
+                    document.getElementById('productDesc').value = product.desc;
+                    document.getElementById('productCategory').value = product.category;
+                    document.getElementById('productType').value = product.type;
+                    document.getElementById('currentFileStatus').innerText = `ملف حالي: يوجد ملف`;
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            };
+        }
+
+        function deleteProduct(id) {
+            if (confirm('هل أنت متأكد من حذف هذا المنتج؟')) {
+                const tx = db.transaction(storeName, 'readwrite');
+                const store = tx.objectStore(storeName);
+                const request = store.delete(id);
+                request.onsuccess = function() {
+                    alert('تم حذف المنتج بنجاح!');
+                    loadProducts();
+                };
+                request.onerror = function(e) {
+                    console.error("فشل حذف المنتج:", e.target.error);
+                    alert("فشل حذف المنتج.");
+                };
+            }
+        }
+
+        function clearForm() {
+            document.getElementById('productForm').reset();
+            document.getElementById('productId').value = '';
+            document.getElementById('currentFileStatus').innerText = '';
+        }
+
+        window.onload = loadProducts;
+    </script>
+</body>
+</html>
